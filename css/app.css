@@ -1,0 +1,2309 @@
+:root {
+            --bg-base: #0b0f17;
+            --bg-surface: rgba(18, 24, 38, 0.95);
+            --bg-surface-card: rgba(28, 36, 56, 0.92);
+            --bg-surface-hover: rgba(42, 54, 82, 0.96);
+            --border-subtle: rgba(255, 255, 255, 0.1);
+            
+            --rail-blue: #1e40af;
+            --rail-blue-bright: #1d4ed8;
+            --accent-green: #22c55e;
+            
+            /* Bright Purple Railway Line Theme */
+            --route-purple-core: #c084fc;
+            --route-purple-glow: #d946ef;
+            --route-purple-bg: rgba(217, 70, 239, 0.18);
+            
+            /* 5-Color Difficulty & Ranking Scheme */
+            --tier-dark-green: #15803d;  /* 5 - Outstanding / <= 15 mins */
+            --tier-light-green: #84cc16; /* 4 - Great / 15-45 mins */
+            --tier-yellow: #eab308;      /* 3 - Moderate / 45-90 mins */
+            --tier-orange: #f97316;      /* 2 - Demanding / 1.5-3.5 hrs */
+            --tier-red: #ef4444;         /* 1 - Minimal / > 3.5 hrs */
+            
+            --text-main: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            
+            --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --shadow-elevation: 0 16px 36px rgba(0, 0, 0, 0.65);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            height: 100%;
+            width: 100%;
+            font-family: var(--font-stack);
+            background: var(--bg-base);
+            color: var(--text-main);
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #map {
+            width: 100%;
+            height: 100vh;
+            background: #e5e7eb;
+            z-index: 1;
+        }
+
+        /* Topographic Basemap Color Grading: Deep Shadows, Vivid Rural Greens, Warm Yellow-Brown Urban Fabric */
+        .leaflet-tile-pane {
+            filter: saturate(1.72) contrast(1.24) brightness(0.96) hue-rotate(-3.5deg);
+        }
+
+        /* Ensure Leaflet Canvas Interactive Elements Have Pointer Cursor */
+        .leaflet-interactive {
+            cursor: pointer !important;
+        }
+
+        /* Glassmorphic Sidebar Drawer */
+        #sidebar {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            bottom: 16px;
+            width: 450px;
+            max-width: calc(100vw - 32px);
+            z-index: 1000;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            box-shadow: var(--shadow-elevation);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #sidebar.collapsed {
+            transform: translateX(-480px);
+        }
+
+        /* Floating View Toggle Button: Switch between Map & List */
+        #toggle-view-btn {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            z-index: 999;
+            background: var(--bg-surface);
+            color: var(--text-main);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: none;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px);
+            align-items: center;
+            gap: 8px;
+            transition: all 0.15s ease;
+        }
+
+        #sidebar.collapsed ~ #toggle-view-btn {
+            display: flex;
+        }
+
+        /* Sidebar Header */
+        .sidebar-header {
+            padding: 14px 18px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: rgba(10, 14, 22, 0.5);
+        }
+
+        .header-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .brand-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #15803d, #22c55e);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 14px rgba(34, 197, 94, 0.4);
+        }
+
+        .brand-icon svg {
+            width: 18px;
+            height: 18px;
+            fill: #fff;
+        }
+
+        .brand-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #fff;
+        }
+
+        .brand-title span {
+            color: #4ade80;
+            font-weight: 800;
+        }
+
+        .mode-badge {
+            font-size: 0.65rem;
+            background: rgba(34, 197, 94, 0.18);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            padding: 2px 7px;
+            border-radius: 6px;
+            margin-left: 6px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .icon-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 6px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+        }
+
+        .icon-btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        /* Navigation Tabs */
+        .tab-bar {
+            display: flex;
+            border-bottom: 1px solid var(--border-subtle);
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 11px 6px;
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .tab-btn.active {
+            color: #4ade80;
+            border-bottom-color: #4ade80;
+            background: rgba(34, 197, 94, 0.08);
+        }
+
+        /* Tab Panes */
+        .tab-panes {
+            flex: 1;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .tab-pane {
+            display: none;
+            padding: 12px 16px;
+            height: 100%;
+        }
+
+        .tab-pane.active {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Station 1 (Origin) Selected Banner */
+        #station1-banner {
+            display: none;
+            margin-bottom: 10px;
+            padding: 11px 13px;
+            background: rgba(34, 197, 94, 0.14);
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            border-radius: 12px;
+        }
+
+        #station1-banner.active {
+            display: block;
+        }
+
+        .station1-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 3px;
+        }
+
+        .station1-title {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #4ade80;
+            letter-spacing: 0.04em;
+        }
+
+        .station1-name {
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .station1-hint {
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        /* A to B Route Card (Bright Purple Theme) */
+        #route-ab-card {
+            display: none;
+            margin-bottom: 12px;
+            padding: 13px 14px;
+            background: linear-gradient(135deg, rgba(192, 132, 252, 0.22), rgba(217, 70, 239, 0.14));
+            border: 1px solid rgba(192, 132, 252, 0.5);
+            border-radius: 12px;
+            box-shadow: 0 4px 18px rgba(217, 70, 239, 0.2);
+        }
+
+        #route-ab-card.active {
+            display: block;
+        }
+
+        .route-ab-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.74rem;
+            font-weight: 800;
+            color: var(--route-purple-core);
+            letter-spacing: 0.04em;
+            margin-bottom: 6px;
+        }
+
+        .route-path-visual {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #fff;
+            margin-bottom: 8px;
+        }
+
+        .route-telemetry {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .route-tele-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .route-tele-label {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .route-tele-val {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .route-actions-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .btn-clear-route {
+            flex: 1;
+            background: rgba(239, 68, 68, 0.18);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fca5a5;
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+
+        .btn-clear-route:hover {
+            background: rgba(239, 68, 68, 0.35);
+            color: #fff;
+            border-color: #ef4444;
+        }
+
+        .btn-swap-route {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border-subtle);
+            color: #fff;
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: all 0.15s ease;
+        }
+
+        .btn-swap-route:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--route-purple-core);
+        }
+
+        /* Search Box */
+        .search-container {
+            margin-bottom: 8px;
+            position: relative;
+        }
+
+        .search-box {
+            width: 100%;
+            background: var(--bg-surface-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 10px 14px 10px 36px;
+            font-size: 0.86rem;
+            color: var(--text-main);
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .search-box:focus {
+            border-color: #4ade80;
+            box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+            background: var(--bg-surface-hover);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+        }
+
+        /* Sort & Filter Controls Row */
+        .controls-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .sort-select {
+            background: var(--bg-surface-card);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-main);
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            outline: none;
+            cursor: pointer;
+        }
+
+        /* Filter Chips */
+        .filter-strip {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 10px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+        }
+
+        .filter-chip {
+            background: var(--bg-surface-card);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-secondary);
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 20px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }
+
+        .filter-chip:hover {
+            color: #fff;
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .filter-chip.active {
+            background: rgba(34, 197, 94, 0.15);
+            color: #4ade80;
+            border-color: #4ade80;
+        }
+
+        /* Station Directory List Container */
+        .station-list-container {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+
+        .station-list-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        .station-list-container::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 3px;
+        }
+
+        /* Station Card with Full Price, Time, Distance & Rankings */
+        .station-card {
+            background: var(--bg-surface-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 11px 13px;
+            margin-bottom: 9px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .station-card:hover {
+            background: var(--bg-surface-hover);
+            border-color: #4ade80;
+            transform: translateY(-1px);
+        }
+
+        .station-card.is-station1 {
+            border-color: #22c55e;
+            background: rgba(34, 197, 94, 0.15);
+            box-shadow: 0 0 16px rgba(34, 197, 94, 0.35);
+        }
+
+        .station-card.is-station2 {
+            border-color: var(--route-purple-core);
+            background: rgba(192, 132, 252, 0.18);
+            box-shadow: 0 0 16px rgba(192, 132, 252, 0.35);
+        }
+
+        .station-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .station-name {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .station-crs {
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+            font-family: monospace;
+            font-weight: 700;
+            font-size: 0.75rem;
+            padding: 2px 6px;
+            border-radius: 5px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Mechanics Telemetry Pill Strip (Time, Distance, Price) */
+        .station-mechanics-strip {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-bottom: 7px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 4px 8px;
+            border-radius: 6px;
+        }
+
+        .mech-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .mech-item strong {
+            color: #fff;
+        }
+
+        /* 10 Categories Mini Dots Strip */
+        .category-dots-strip {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding-top: 6px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .cat-dot-mini {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.58rem;
+            font-weight: 800;
+            color: #ffffff;
+            line-height: 1;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .cat-dot-mini:hover {
+            transform: scale(1.35);
+            z-index: 2;
+        }
+
+        .dots-label {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-weight: 600;
+            margin-right: 4px;
+        }
+
+        /* Thematic 10 Categories Key Cards */
+        .theme-card {
+            background: var(--bg-surface-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .theme-card:hover {
+            background: var(--bg-surface-hover);
+            border-color: #4ade80;
+            transform: translateX(3px);
+        }
+
+        .theme-card.active-theme {
+            border-color: #4ade80;
+            background: rgba(34, 197, 94, 0.15);
+            box-shadow: 0 0 16px rgba(34, 197, 94, 0.3);
+        }
+
+        .theme-card-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .theme-icon-box {
+            font-size: 1.4rem;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .theme-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 2px;
+        }
+
+        .theme-desc {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        /* Top HUD Controls */
+        .map-hud-top {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .hud-pill {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 8px 14px;
+            font-size: 0.8rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            backdrop-filter: blur(12px);
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .pulse-indicator {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+        }
+
+        .hud-actions {
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .hud-btn {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-main);
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+        }
+
+        .hud-btn:hover {
+            background: var(--bg-surface-hover);
+            border-color: #4ade80;
+            color: #fff;
+        }
+
+        .btn-home-screen {
+            background: linear-gradient(135deg, rgba(2, 132, 199, 0.45), rgba(56, 189, 248, 0.3));
+            border-color: var(--rail-blue-bright);
+            color: #fff;
+        }
+        .btn-home-screen:hover {
+            border-color: #fff;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
+        }
+
+        #hud-clear-stations {
+            display: none;
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            color: #fca5a5;
+        }
+        #hud-clear-stations:hover {
+            background: rgba(239, 68, 68, 0.4);
+            color: #fff;
+            border-color: #ef4444;
+        }
+
+        .btn-journey-mode {
+            background: linear-gradient(135deg, rgba(21, 128, 61, 0.7), rgba(34, 197, 94, 0.5));
+            border: 1px solid #4ade80;
+            color: #fff;
+            box-shadow: 0 0 18px rgba(34, 197, 94, 0.4);
+        }
+
+        .btn-journey-mode.active {
+            background: linear-gradient(135deg, #15803d, #22c55e);
+            border-color: #86efac;
+            box-shadow: 0 0 24px rgba(34, 197, 94, 0.6);
+        }
+
+        /* Floating Thematic Legend & Category Pill */
+        #thematic-legend {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 998;
+            background: var(--bg-surface);
+            border: 1px solid #4ade80;
+            border-radius: 30px;
+            padding: 8px 18px;
+            box-shadow: 0 12px 36px rgba(0,0,0,0.65);
+            backdrop-filter: blur(14px);
+            display: none;
+            align-items: center;
+            gap: 16px;
+            pointer-events: auto;
+        }
+
+        #thematic-legend.visible {
+            display: flex;
+        }
+
+        .thematic-legend-title {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .thematic-legend-chips {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .thematic-chip {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        .thematic-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            box-shadow: 0 0 6px currentColor;
+        }
+
+        /* Back to All Stations Nav Button */
+        .back-nav-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border-subtle);
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            transition: all 0.15s ease;
+        }
+
+        .back-nav-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+            border-color: #4ade80;
+        }
+
+        /* 10 Categories Full Breakdown in Popups */
+        .categories-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin: 8px 0;
+            max-height: 220px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .cat-item-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 5px 8px;
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 6px;
+            font-size: 0.78rem;
+        }
+
+        .cat-item-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cat-circle-indicator {
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.62rem;
+            font-weight: 800;
+            color: #ffffff;
+            box-shadow: 0 0 6px currentColor;
+            line-height: 1;
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .cat-score-badge {
+            font-weight: 700;
+            font-size: 0.72rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #fff;
+        }
+
+        /* Popups */
+        .leaflet-popup-content-wrapper {
+            background: rgba(18, 24, 38, 0.96) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            border-radius: 14px !important;
+            box-shadow: 0 16px 36px rgba(0,0,0,0.7) !important;
+            backdrop-filter: blur(14px) !important;
+            color: var(--text-main) !important;
+            padding: 0 !important;
+            overflow: hidden;
+            width: 320px;
+        }
+
+        .leaflet-popup-content {
+            margin: 0 !important;
+            line-height: 1.4 !important;
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(18, 24, 38, 0.96) !important;
+        }
+
+        .popup-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, 0.03);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .popup-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .popup-body {
+            padding: 12px 16px;
+            font-size: 0.82rem;
+        }
+
+        /* Toast */
+        #toast {
+            position: absolute;
+            bottom: 78px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--bg-surface);
+            border: 1px solid #4ade80;
+            color: #fff;
+            padding: 9px 18px;
+            border-radius: 30px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            backdrop-filter: blur(12px);
+            z-index: 2000;
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: none;
+        }
+
+        #toast.visible {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        @media (max-width: 640px) {
+            #sidebar {
+                top: 0;
+                left: 0;
+                bottom: 0;
+                width: 100%;
+                max-width: 100%;
+                border-radius: 0;
+            }
+            .hud-pill {
+                display: none;
+            }
+            #thematic-legend {
+                flex-direction: column;
+                gap: 8px;
+                left: 16px;
+                right: 16px;
+                transform: none;
+                width: calc(100% - 32px);
+                border-radius: 16px;
+            }
+        }
+    
+        /* --- UK RAIL ADVANCE TICKETS & PRICING STYLES --- */
+        .fares-section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 10px;
+            margin-bottom: 6px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(192, 132, 252, 0.25);
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: #f5d0fe;
+            letter-spacing: 0.04em;
+        }
+
+        .fares-live-badge {
+            font-size: 0.62rem;
+            background: rgba(34, 197, 94, 0.2);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.4);
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-weight: 700;
+        }
+
+        .railcard-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+
+        .railcard-label {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .railcard-chips {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+
+        .railcard-chip {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 6px;
+            padding: 3px 7px;
+            font-size: 0.65rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .railcard-chip:hover {
+            background: rgba(255, 255, 255, 0.15);
+            color: #fff;
+        }
+
+        .railcard-chip.active {
+            background: rgba(192, 132, 252, 0.3);
+            border-color: var(--route-purple-core);
+            color: #fff;
+            font-weight: 700;
+        }
+
+        .walkup-fares-box {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            padding: 8px;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .walkup-item {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }
+
+        .walkup-label {
+            font-size: 0.62rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .walkup-price {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #fff;
+        }
+
+        .walkup-note {
+            font-size: 0.58rem;
+            color: #94a3b8;
+        }
+
+        .advance-fares-box {
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid rgba(192, 132, 252, 0.35);
+            border-radius: 8px;
+            padding: 8px 10px;
+            margin-bottom: 8px;
+        }
+
+        .advance-fares-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #f5d0fe;
+            margin-bottom: 6px;
+        }
+
+        .advance-tiers-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .advance-tier-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            padding: 5px 8px;
+            transition: all 0.15s ease;
+        }
+
+        .advance-tier-card:hover {
+            background: rgba(51, 65, 85, 0.7);
+            border-color: rgba(192, 132, 252, 0.4);
+        }
+
+        .advance-tier-card.tier-super {
+            border-left: 3px solid #22c55e;
+        }
+        .advance-tier-card.tier-standard {
+            border-left: 3px solid #38bdf8;
+        }
+        .advance-tier-card.tier-mid {
+            border-left: 3px solid #eab308;
+        }
+        .advance-tier-card.tier-late {
+            border-left: 3px solid #f97316;
+        }
+        .advance-tier-card.tier-first {
+            border-left: 3px solid #d946ef;
+            background: rgba(217, 70, 239, 0.12);
+        }
+
+        .tier-info-col {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }
+
+        .tier-name {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .tier-save-tag {
+            font-size: 0.58rem;
+            padding: 1px 4px;
+            border-radius: 4px;
+            background: rgba(34, 197, 94, 0.25);
+            color: #86efac;
+            font-weight: 800;
+        }
+
+        .tier-desc {
+            font-size: 0.60rem;
+            color: var(--text-muted);
+        }
+
+        .tier-price-val {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #fff;
+            text-align: right;
+        }
+
+        .btn-official-booking {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            width: 100%;
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #fff;
+            text-decoration: none;
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+            transition: all 0.15s ease;
+        }
+
+        .btn-official-booking:hover {
+            background: linear-gradient(135deg, #0369a1, #1d4ed8);
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.5);
+            color: #fff;
+        }
+
+        .btn-route-here {
+            background: #0284c7;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            padding: 5px 9px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: background 0.15s ease;
+        }
+        .btn-route-here:hover {
+            background: #0369a1;
+        }
+
+
+        /* ===== RANGERS & ROVERS SYSTEM ===== */
+        .btn-rovers-mode {
+            background: linear-gradient(135deg, #7c3aed 0%, #c084fc 100%);
+            color: #fff;
+            border: 1px solid #a855f7;
+        }
+        .btn-rovers-mode:hover {
+            background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%);
+        }
+        .btn-rovers-mode.active {
+            background: linear-gradient(135deg, #c084fc 0%, #f0abfc 100%);
+            color: #1e0a3c;
+            box-shadow: 0 0 14px rgba(192,132,252,0.55);
+        }
+
+        #pane-rovers {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        .rover-intro {
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+
+        .rover-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .rover-card {
+            background: rgba(124,58,237,0.12);
+            border: 1px solid rgba(192,132,252,0.22);
+            border-radius: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: background 0.18s, border-color 0.18s;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .rover-card:hover {
+            background: rgba(192,132,252,0.2);
+            border-color: rgba(192,132,252,0.5);
+        }
+        .rover-card.active {
+            background: rgba(192,132,252,0.28);
+            border-color: #c084fc;
+            box-shadow: 0 0 10px rgba(192,132,252,0.35);
+        }
+
+        .rover-card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .rover-icon {
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+        .rover-name {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #e2d9f3;
+            flex: 1;
+        }
+        .rover-type-badge {
+            font-size: 0.58rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            background: rgba(192,132,252,0.3);
+            color: #c084fc;
+            letter-spacing: 0.5px;
+        }
+
+        .rover-meta {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .rover-meta-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        /* Expanded rover detail panel */
+        .rover-detail-panel {
+            background: rgba(28,18,56,0.9);
+            border: 1px solid #a855f7;
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .rover-detail-name {
+            font-size: 0.9rem;
+            font-weight: 800;
+            color: #c084fc;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .rover-detail-desc {
+            font-size: 0.73rem;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+
+        .rover-pricing-table {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+        .rover-price-item {
+            background: rgba(192,132,252,0.1);
+            border: 1px solid rgba(192,132,252,0.2);
+            border-radius: 7px;
+            padding: 7px 9px;
+        }
+        .rover-price-label {
+            font-size: 0.62rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.4px;
+            margin-bottom: 2px;
+        }
+        .rover-price-value {
+            font-size: 0.9rem;
+            font-weight: 800;
+            color: #c084fc;
+        }
+        .rover-price-sub {
+            font-size: 0.58rem;
+            color: var(--text-muted);
+            margin-top: 1px;
+        }
+
+        .rover-restrictions {
+            font-size: 0.68rem;
+            color: #fbbf24;
+            background: rgba(251,191,36,0.1);
+            border: 1px solid rgba(251,191,36,0.25);
+            border-radius: 7px;
+            padding: 7px 10px;
+            line-height: 1.45;
+        }
+
+        .rover-station-count-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.72rem;
+            color: var(--text-secondary);
+        }
+        .rover-station-count-val {
+            font-weight: 800;
+            color: #c084fc;
+            font-size: 0.9rem;
+        }
+
+        .rover-btn-clear {
+            background: rgba(239,68,68,0.15);
+            border: 1px solid rgba(239,68,68,0.3);
+            color: #f87171;
+            border-radius: 7px;
+            padding: 7px 12px;
+            font-size: 0.73rem;
+            font-weight: 700;
+            cursor: pointer;
+            width: 100%;
+            transition: background 0.15s;
+        }
+        .rover-btn-clear:hover {
+            background: rgba(239,68,68,0.28);
+        }
+
+        /* Multi-rover slot card states */
+        .rover-card.active {
+            border-color: #c084fc !important;
+            background: rgba(192,132,252,0.12) !important;
+            box-shadow: 0 0 14px rgba(192,132,252,0.35) !important;
+        }
+        .rover-card.active::before {
+            content: '●';
+            color: #c084fc;
+            font-size: 0.7rem;
+            margin-right: 4px;
+        }
+        .rover-card.active-pink {
+            border-color: #f472b6 !important;
+            background: rgba(244,114,182,0.12) !important;
+            box-shadow: 0 0 14px rgba(244,114,182,0.35) !important;
+        }
+        .rover-card.active-pink::before {
+            content: '●';
+            color: #f472b6;
+            font-size: 0.7rem;
+            margin-right: 4px;
+        }
+        .rover-card.active-red {
+            border-color: #f87171 !important;
+            background: rgba(248,113,113,0.12) !important;
+            box-shadow: 0 0 14px rgba(248,113,113,0.35) !important;
+        }
+        .rover-card.active-red::before {
+            content: '●';
+            color: #f87171;
+            font-size: 0.7rem;
+            margin-right: 4px;
+        }
+
+        /* Multi-rover tip in sidebar */
+        .rovers-slot-tip {
+            font-size: 0.68rem;
+            color: #94a3b8;
+            text-align: center;
+            padding: 6px 8px;
+            background: rgba(255,255,255,0.04);
+            border-radius: 7px;
+            margin-bottom: 8px;
+            line-height: 1.5;
+        }
+
+        /* Floating rover badge on map */
+        #rover-floating-badge {
+            position: absolute;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 800;
+            background: rgba(18, 8, 40, 0.93);
+            border: 1.5px solid #c084fc;
+            border-radius: 24px;
+            padding: 8px 18px;
+            display: none;
+            align-items: center;
+            gap: 12px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 20px rgba(192,132,252,0.4);
+            cursor: default;
+            pointer-events: auto;
+        }
+        #rover-floating-badge.active {
+            display: flex;
+        }
+        .rover-badge-name {
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #c084fc;
+        }
+        .rover-badge-price {
+            font-size: 0.75rem;
+            color: #e2d9f3;
+        }
+        .rover-badge-stations {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            background: rgba(192,132,252,0.15);
+            border-radius: 10px;
+            padding: 2px 8px;
+        }
+        .rover-badge-close {
+            background: none;
+            border: 1px solid rgba(192,132,252,0.4);
+            color: #c084fc;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .rover-badge-close:hover {
+            background: rgba(192,132,252,0.2);
+        }
+
+        /* ===================================================
+           SCOTLAND MODE — ScotRail Colour Theme
+           Saltire Navy #003474 + Gold #FFD700
+           =================================================== */
+
+        /* Scotland Mode: Root Variable Overrides */
+        body.scotland-mode {
+            --bg-base: #001a3d;
+            --bg-surface: rgba(0, 30, 68, 0.97);
+            --bg-surface-card: rgba(0, 40, 90, 0.92);
+            --bg-surface-hover: rgba(0, 55, 115, 0.96);
+            --border-subtle: rgba(255, 215, 0, 0.22);
+            --rail-blue: #003474;
+            --rail-blue-bright: #FFD700;
+            --accent-green: #FFD700;
+            --text-main: #f0f4ff;
+            --text-secondary: #a8bcd8;
+            --text-muted: #6b87b0;
+            background: linear-gradient(135deg, #001a3d 0%, #002559 100%) !important;
+            transition: background 0.4s ease;
+        }
+
+        /* Scotland mode: HUD pill */
+        body.scotland-mode .hud-pill {
+            border-color: rgba(255, 215, 0, 0.5) !important;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6), 0 0 20px rgba(255, 215, 0, 0.12) !important;
+        }
+
+        /* Scotland mode: active tab */
+        body.scotland-mode .tab-btn.active {
+            color: #FFD700 !important;
+            border-bottom-color: #FFD700 !important;
+            background: rgba(255, 215, 0, 0.1) !important;
+        }
+
+        /* Scotland mode: filter chips */
+        body.scotland-mode .filter-chip.active {
+            background: rgba(255, 215, 0, 0.18) !important;
+            color: #FFD700 !important;
+            border-color: #FFD700 !important;
+        }
+
+        /* Scotland mode: search focus */
+        body.scotland-mode .search-box:focus {
+            border-color: #FFD700 !important;
+            box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.18) !important;
+        }
+
+        /* Scotland mode: station card hover */
+        body.scotland-mode .station-card:hover {
+            border-color: #FFD700 !important;
+        }
+
+        /* Scotland mode: station card station1 */
+        body.scotland-mode .station-card.is-station1 {
+            border-color: #FFD700 !important;
+            background: rgba(255, 215, 0, 0.14) !important;
+            box-shadow: 0 0 16px rgba(255, 215, 0, 0.3) !important;
+        }
+
+        /* Scotland mode: HUD buttons hover */
+        body.scotland-mode .hud-btn:hover {
+            border-color: #FFD700 !important;
+        }
+
+        /* Scotland mode: theme card hover */
+        body.scotland-mode .theme-card:hover,
+        body.scotland-mode .theme-card.active-theme {
+            border-color: #FFD700 !important;
+            background: rgba(255, 215, 0, 0.1) !important;
+            box-shadow: 0 0 16px rgba(255, 215, 0, 0.2) !important;
+        }
+
+        /* Scotland mode: stations count label */
+        body.scotland-mode #stations-count-label {
+            color: #FFD700 !important;
+        }
+
+        /* Scotland mode: pulse indicator */
+        body.scotland-mode .pulse-indicator {
+            background: #FFD700 !important;
+            box-shadow: 0 0 8px #FFD700 !important;
+        }
+
+        /* Scotland mode: brand icon gradient */
+        body.scotland-mode .brand-icon {
+            background: linear-gradient(135deg, #003474, #0046a0) !important;
+            box-shadow: 0 0 14px rgba(255, 215, 0, 0.35) !important;
+            border: 1px solid rgba(255, 215, 0, 0.4) !important;
+        }
+
+        /* Scotland mode: brand title accent */
+        body.scotland-mode .brand-title span:not(.mode-badge) {
+            color: #FFD700 !important;
+        }
+
+        /* Scotland mode: mode badge */
+        body.scotland-mode .mode-badge {
+            background: rgba(255, 215, 0, 0.18) !important;
+            color: #FFD700 !important;
+            border-color: rgba(255, 215, 0, 0.4) !important;
+        }
+
+        /* Scotland mode: toast border */
+        body.scotland-mode #toast {
+            border-color: #FFD700 !important;
+        }
+
+        /* Scotland mode: thematic legend */
+        body.scotland-mode #thematic-legend {
+            border-color: #FFD700 !important;
+        }
+
+        /* Scotland mode: sidebar background */
+        body.scotland-mode #sidebar {
+            background: rgba(0, 20, 60, 0.97) !important;
+            border-color: rgba(255, 215, 0, 0.3) !important;
+        }
+
+        /* Scotland mode: map background */
+        body.scotland-mode #map {
+            filter: hue-rotate(195deg) saturate(0.9) brightness(0.95);
+        }
+
+        /* Scotland HUD Button */
+        .btn-scotland-mode {
+            background: linear-gradient(135deg, rgba(0, 52, 116, 0.85), rgba(0, 70, 160, 0.65));
+            border: 1px solid rgba(255, 215, 0, 0.6) !important;
+            color: #FFD700 !important;
+            box-shadow: 0 0 14px rgba(255, 215, 0, 0.2);
+        }
+        .btn-scotland-mode:hover {
+            background: linear-gradient(135deg, rgba(0, 52, 116, 1), rgba(0, 70, 160, 0.9)) !important;
+            border-color: #FFD700 !important;
+            box-shadow: 0 0 22px rgba(255, 215, 0, 0.45) !important;
+            color: #fff !important;
+        }
+        .btn-scotland-mode.active {
+            background: linear-gradient(135deg, #003474, #0046a0) !important;
+            border-color: #FFD700 !important;
+            color: #FFD700 !important;
+            box-shadow: 0 0 24px rgba(255, 215, 0, 0.55) !important;
+        }
+
+        /* Scotland Info Panel (floating card) */
+        #scotland-panel {
+            position: absolute;
+            top: 75px;
+            right: 18px;
+            z-index: 1000;
+            width: 340px;
+            max-width: calc(100vw - 36px);
+            background: rgba(0, 20, 55, 0.96);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1.5px solid rgba(255, 215, 0, 0.5);
+            border-radius: 16px;
+            padding: 0;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), 0 0 40px rgba(255, 215, 0, 0.1);
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            animation: fadeIn 0.25s ease-out;
+        }
+        #scotland-panel.visible {
+            display: flex;
+        }
+
+        /* Scotland panel header with navy gradient */
+        .scotland-panel-header {
+            background: linear-gradient(135deg, #003474 0%, #005aad 100%);
+            padding: 16px 18px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid rgba(255, 215, 0, 0.45);
+            position: relative;
+        }
+
+        .scotland-logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ScotRail logo container */
+        .scotrail-logo-box {
+            background: #fff;
+            border-radius: 8px;
+            padding: 5px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+            height: 42px;
+            min-width: 90px;
+        }
+        .scotrail-logo-box img {
+            height: 30px;
+            width: auto;
+            display: block;
+            object-fit: contain;
+        }
+
+        .scotrail-logo-fallback {
+            font-size: 1rem;
+            font-weight: 900;
+            color: #003474;
+            letter-spacing: -0.02em;
+            line-height: 1;
+        }
+        .scotrail-logo-fallback span {
+            color: #0073cf;
+        }
+
+        .scotland-header-title {
+            position: relative;
+            z-index: 1;
+        }
+        .scotland-header-title h3 {
+            font-size: 1rem;
+            font-weight: 800;
+            color: #FFD700;
+            margin: 0 0 2px;
+            letter-spacing: -0.01em;
+        }
+        .scotland-header-title p {
+            font-size: 0.68rem;
+            color: rgba(255, 255, 255, 0.72);
+            margin: 0;
+        }
+
+        .scotland-panel-close {
+            position: relative;
+            z-index: 1;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            color: #FFD700;
+            border-radius: 8px;
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+        .scotland-panel-close:hover {
+            background: rgba(255, 215, 0, 0.2);
+            border-color: #FFD700;
+        }
+
+        /* Scotland panel body */
+        .scotland-panel-body {
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: rgba(0, 10, 35, 0.95);
+        }
+
+        /* Scotland stat grid */
+        .scotland-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .scotland-stat-box {
+            background: rgba(0, 52, 116, 0.5);
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            border-radius: 10px;
+            padding: 10px 8px;
+            text-align: center;
+        }
+        .scotland-stat-num {
+            font-size: 1.3rem;
+            font-weight: 900;
+            color: #FFD700;
+            line-height: 1;
+            margin-bottom: 3px;
+        }
+        .scotland-stat-label {
+            font-size: 0.6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.55);
+            letter-spacing: 0.04em;
+            line-height: 1.2;
+        }
+
+        /* ScotRail info blurb */
+        .scotland-blurb {
+            font-size: 0.74rem;
+            color: rgba(255, 255, 255, 0.75);
+            line-height: 1.5;
+            padding: 10px 12px;
+            background: rgba(0, 52, 116, 0.35);
+            border-radius: 8px;
+            border-left: 3px solid #FFD700;
+        }
+
+        /* Scotland action buttons */
+        .scotland-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .btn-scotland-action {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 9px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            text-decoration: none;
+            border: none;
+            box-sizing: border-box;
+        }
+        .btn-scotland-primary {
+            background: linear-gradient(135deg, #003474, #0053b3);
+            color: #FFD700;
+            border: 1px solid rgba(255, 215, 0, 0.5) !important;
+            box-shadow: 0 4px 14px rgba(0, 52, 116, 0.5);
+        }
+        .btn-scotland-primary:hover {
+            background: linear-gradient(135deg, #0046a0, #0066cc);
+            border-color: #FFD700 !important;
+            color: #fff;
+        }
+        .btn-scotland-secondary {
+            background: rgba(255, 215, 0, 0.12);
+            color: #FFD700;
+            border: 1px solid rgba(255, 215, 0, 0.35) !important;
+        }
+        .btn-scotland-secondary:hover {
+            background: rgba(255, 215, 0, 0.22);
+            border-color: #FFD700 !important;
+        }
+
+/* ── Live Train Tracker ──────────────────────────────────────────────────── */
+#btn-live-trains.active {
+    background: rgba(22, 163, 74, 0.2);
+    border-color: rgba(74, 222, 128, 0.55) !important;
+    color: #86efac;
+}
+
+/* Smooth opacity transition for background dimming */
+.leaflet-overlay-pane,
+.leaflet-routesPane-pane {
+    transition: opacity 0.2s ease;
+}
+
+/* Directional Arrowhead Markers */
+.train-arrow-icon {
+    background: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.2s ease;
+}
+.train-arrow-svg {
+    display: block;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+    transition: transform 0.35s ease;
+}
+.train-arrow-icon.is-selected {
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.9), 0 0 14px rgba(168, 85, 247, 0.85);
+    background: rgba(168, 85, 247, 0.18);
+}
+
+/* Compact Clickable Time-Travel Clock & Scrubber Popup */
+.train-clock-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    pointer-events: none;
+}
+.train-clock-bar {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    backdrop-filter: blur(8px);
+    pointer-events: auto;
+}
+.clock-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    color: #f8fafc;
+    cursor: pointer;
+    border-radius: 999px;
+    transition: background 0.15s;
+}
+.clock-trigger:hover { background: rgba(168, 85, 247, 0.16); }
+.clock-display {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #f1f5f9;
+}
+.clock-caret {
+    font-size: 10px;
+    color: #c084fc;
+    opacity: 0.85;
+}
+.clock-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.2);
+    color: #4ade80;
+}
+.clock-badge.is-sim {
+    background: rgba(168, 85, 247, 0.28);
+    color: #e9d5ff;
+}
+.clock-btn {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(30, 41, 59, 0.9);
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.clock-btn:hover { background: rgba(51, 65, 85, 0.95); color: #fff; }
+.clock-btn-live { display: none; border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
+.train-clock-bar.is-sim .clock-btn-live { display: inline-flex; }
+
+.clock-scrubber-popup {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 248px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(168, 85, 247, 0.48);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(168, 85, 247, 0.12);
+    backdrop-filter: blur(12px);
+    z-index: 1200;
+    color: #f8fafc;
+    pointer-events: auto;
+}
+.clock-scrubber-popup.open { display: block; }
+.csp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2px;
+}
+.csp-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #e9d5ff;
+    letter-spacing: 0.03em;
+}
+.csp-close {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+}
+.csp-close:hover { color: #fff; }
+.csp-hint {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-bottom: 10px;
+}
+.csp-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #a855f7;
+    margin-bottom: 5px;
+}
+.csp-drums {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+.csp-drum {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 48px;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(168, 85, 247, 0.3);
+    border-radius: 8px;
+    padding: 2px 0;
+    transition: border-color 0.15s, background 0.15s;
+}
+.csp-drum:hover, .csp-drum:focus-within {
+    border-color: #a855f7;
+    background: rgba(88, 28, 135, 0.25);
+}
+.csp-drum-year { width: 64px; }
+.csp-step {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 9px;
+    line-height: 1.2;
+    padding: 2px 0;
+    cursor: pointer;
+}
+.csp-step:hover { color: #e9d5ff; }
+.csp-num {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    text-align: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: #f8fafc;
+    padding: 2px 0;
+}
+.csp-num::selection { background: rgba(168, 85, 247, 0.45); }
+.csp-sep {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: #c084fc;
+}
+.csp-slider {
+    width: 100%;
+    accent-color: #a855f7;
+    cursor: pointer;
+    margin: 2px 0 10px;
+}
+.csp-quick-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    margin-top: 6px;
+}
+.csp-quick {
+    flex: 1;
+    padding: 4px 0;
+    border-radius: 7px;
+    border: 1px solid rgba(168, 85, 247, 0.3);
+    background: rgba(30, 41, 59, 0.85);
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.csp-quick:hover {
+    background: rgba(168, 85, 247, 0.28);
+    border-color: #a855f7;
+    color: #fff;
+}
+.csp-quick-live {
+    border-color: rgba(34, 197, 94, 0.45);
+    color: #86efac;
+}
+.csp-quick-live:hover {
+    background: rgba(34, 197, 94, 0.22);
+    border-color: #4ade80;
+}
+
+/* Compact Operator Filter Pill Strip */
+.operator-filter-strip {
+    display: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+    max-width: 680px;
+    margin-top: 6px;
+}
+.op-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    pointer-events: auto;
+    backdrop-filter: blur(8px);
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.op-pill span { opacity: 0.65; font-weight: 500; }
+.op-pill .op-dot { width: 7px; height: 7px; border-radius: 50%; opacity: 1; }
+.op-pill:hover { background: rgba(30, 41, 59, 0.95); border-color: rgba(255, 255, 255, 0.28); color: #fff; }
+.op-pill.active { background: rgba(168, 85, 247, 0.24); border-color: #a855f7; color: #f3e8ff; }
+
+/* Station Connection Board Card */
+.station-board-card {
+    position: fixed;
+    right: 338px;
+    bottom: 20px;
+    width: 320px;
+    max-height: 56vh;
+    display: none;
+    flex-direction: column;
+    background: rgba(13, 18, 30, 0.95);
+    border: 1px solid rgba(168, 85, 247, 0.45);
+    border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(12px);
+    color: #f8fafc;
+    z-index: 1050;
+    overflow: hidden;
+}
+.station-board-card.open { display: flex; }
+.sbc-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 11.5px;
+    transition: background 0.12s;
+}
+.sbc-row:hover { background: rgba(168, 85, 247, 0.18); }
+.sbc-time { font-variant-numeric: tabular-nums; font-weight: 700; color: #e9d5ff; min-width: 38px; }
+.sbc-toc { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; color: #fff; }
+.sbc-dest { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e2e8f0; }
+.sbc-plat { font-size: 10px; color: #94a3b8; }
+
+/* Keybind Hints Pill */
+.train-keybind-hints {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(13, 18, 30, 0.88);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    color: #cbd5e1;
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+    z-index: 1040;
+    pointer-events: none;
+}
+.train-keybind-hints.open { display: flex; }
+.train-keybind-hints kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    margin-right: 3px;
+    border-radius: 4px;
+    background: rgba(168, 85, 247, 0.22);
+    border: 1px solid rgba(168, 85, 247, 0.45);
+    color: #f3e8ff;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+/* Floating Selected Train Drawer/Card */
+.selected-train-card {
+    position: fixed;
+    right: 16px;
+    bottom: 20px;
+    width: 310px;
+    max-height: 56vh;
+    display: none;
+    flex-direction: column;
+    background: rgba(13, 18, 30, 0.95);
+    border: 1px solid rgba(168, 85, 247, 0.45);
+    border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(12px);
+    color: #f8fafc;
+    z-index: 1050;
+    overflow: hidden;
+}
+.selected-train-card.open { display: flex; }
+.stc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 6px;
+}
+.stc-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.stc-toc {
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.03em;
+}
+.stc-headcode { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+.stc-status { font-size: 11px; color: #4ade80; font-weight: 600; }
+.stc-close {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+.stc-close:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.stc-route { padding: 0 12px 2px; font-size: 13px; color: #f1f5f9; }
+.stc-arrow { color: #a855f7; }
+.stc-operator { padding: 0 12px 8px; font-size: 11px; color: #94a3b8; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.stc-stops-scroll { overflow-y: auto; padding: 8px 12px 10px; }
+.stc-section-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748b;
+    margin: 6px 0 4px;
+    font-weight: 700;
+}
+.stc-stop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 12px;
+}
+.stc-stop.is-prev { color: #64748b; }
+.stc-stop.is-next { color: #e2e8f0; }
+.stc-stop-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: #475569;
+}
+.stc-stop.is-next .stc-stop-dot { background: #a855f7; box-shadow: 0 0 6px rgba(168, 85, 247, 0.8); }
+.stc-stop-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stc-stop-time { font-variant-numeric: tabular-nums; font-size: 11px; opacity: 0.85; }
+.stc-empty { font-size: 11px; color: #64748b; font-style: italic; padding: 2px 0 4px; }

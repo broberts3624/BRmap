@@ -1,0 +1,8 @@
+# Ignore large static data dumps from indexing, search, and version control
+data/nwr_corridors.json
+data/uk_stations.json
+nwr_corridors.js
+uk_stations.js
+*.geojson
+*.map
+darwin timetable/
