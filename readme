@@ -1,0 +1,24 @@
+# BRmap
+
+An interactive Great Britain rail map, live train tracker, and rover/fare explorer.
+
+## Features
+- **Interactive Rail Map:** Visualizes stations, routes, and rail network details across Great Britain.
+- **Live Train Tracker:** Tracks active train services and movements.
+- **Rover & Fare Explorer:** Browse Great Britain rail rovers, rangers, and journey fare information.
+
+## Project Structure
+- `benrailcodemain.html` — Main web interface
+- `server.py` — Local Python backend server
+- `css/` — Application styling (`app.css`)
+- `js/` — Core map logic, train tracking, station bank, and fare/rover modules
+- `data/` — Rover and rail dataset (`rovers.json`)
+- `docs/` — Data schema documentation
+
+## Getting Started
+1. Clone or download the repository.
+2. Start the local Python server:
+   ```bash
+   python3 server.py
+   ```
+3. Open `benrailcodemain.html` (or the local server address shown in your terminal) in your browser.
