@@ -74,3 +74,12 @@ export interface Rover {
   "corridorIds": ["9003000001", "9003000045"]
 }
 ```
+
+---
+
+## 4. Network Rail CIF JSON (`darwin timetable/CIF_*.json.gz`)
+Gzipped NDJSON (one JSON object per line):
+- `{"TiplocV1": {"tiploc_code": "PADTON", "crs_code": "PAD", ...}}` — Maps TIPLOC to 3-letter CRS.
+- `{"JsonScheduleV1": {...}}` — Passenger schedule record:
+  - Top-level: `transaction_type` (`"Create"`), `CIF_stp_indicator` (`"P"`/`"O"`/`"N"`/`"C"`), `applicable_timetable` (`"Y"`), `CIF_train_uid`, `atoc_code` (2-letter TOC), `schedule_start_date`, `schedule_end_date` (`YYYY-MM-DD`), `schedule_days_runs` (7-char Mon–Sun bitmask e.g. `"1111100"`).
+  - `schedule_segment`: `signalling_id` (headcode e.g. `"1T95"`), `schedule_location[]` (`location_type` `LO`/`LI`/`LT`, `tiploc_code`, `public_arrival`, `public_departure`, `arrival`, `departure`, `pass`, `platform`).

@@ -5,4 +5,7 @@ nwr_corridors.js
 uk_stations.js
 *.geojson
 *.map
-darwin timetable/
+*.pkl
+__pycache__/
+darwin timetable/*
+!darwin timetable/CIF_part_*.json.gz

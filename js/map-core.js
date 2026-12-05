@@ -150,6 +150,10 @@
 
     // --- 6. ROUTE & SELECTION LOGIC ---
     function handleStationSelect(st) {
+        if (window.logbookPlanner && window.logbookPlanner.isActive()) {
+            window.logbookPlanner.handleMapStationClick(st);
+            return;
+        }
         if (!window.selectedOrigin) {
             // Pick Origin
             window.selectedOrigin = st;

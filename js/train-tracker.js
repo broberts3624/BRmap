@@ -75,8 +75,12 @@
     }
 
     // State
-    const markers = new Map();    // trainId -> L.marker
     const trainData = new Map();  // trainId -> latest train payload
+    let canvasEl = null;
+    let canvasCtx = null;
+    let drawnPts = [];            // [{ id, x, y }] in container px for fast hit-testing
+    let hoverTooltip = null;
+    let hoveredTrainId = null;
     let timer = null;
     let visible = true;
     let panesReady = false;
@@ -85,183 +89,20 @@
     let selectedTrainId = null;
     let highlightLine = null;
     let highlightReqToken = 0;
-    let customTime = null; // ISO local string e.g. '2026-11-30T13:42:15' or null for live
-    let clockTickTimer = null;
-    let scrubDebounceTimer = null;
-
-    const pad2 = n => String(n).padStart(2, '0');
-    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-    function ukNowLocalInput() {
-        const parts = new Intl.DateTimeFormat('sv-SE', {
-            timeZone: 'Europe/London',
-            year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit', second: '2-digit',
-            hour12: false
-        }).formatToParts(new Date());
-        const m = {};
-        parts.forEach(p => { m[p.type] = p.value; });
-        return `${m.year}-${m.month}-${m.day}T${m.hour}:${m.minute}:${m.second}`;
-    }
-
-    function parseIsoParts(iso) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(iso || '');
-        if (!m) return parseIsoParts(ukNowLocalInput());
-        return {
-            year: parseInt(m[1], 10),
-            month: parseInt(m[2], 10),
-            day: parseInt(m[3], 10),
-            hour: parseInt(m[4], 10),
-            minute: parseInt(m[5], 10),
-            second: parseInt(m[6] || '0', 10)
-        };
-    }
-
-    function partsToIso(p) {
-        return `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(p.day)}T${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)}`;
-    }
-
-    function formatClockDisplay(iso) {
-        const p = parseIsoParts(iso);
-        const dt = new Date(Date.UTC(p.year, p.month - 1, p.day));
-        const dow = DAYS_SHORT[dt.getUTCDay()];
-        const mon = MONTHS_SHORT[p.month - 1] || '';
-        return `${dow} ${pad2(p.day)} ${mon} · ${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)}`;
-    }
-
-    function daysInMonth(year, month) {
-        return new Date(Date.UTC(year, month, 0)).getUTCDate();
-    }
-
-    function syncScrubberPopup(iso) {
-        const p = parseIsoParts(iso || customTime || ukNowLocalInput());
-        const mapIds = {
-            'csp-hour': pad2(p.hour),
-            'csp-minute': pad2(p.minute),
-            'csp-second': pad2(p.second),
-            'csp-day': pad2(p.day),
-            'csp-month': pad2(p.month),
-            'csp-year': String(p.year).padStart(4, '0')
-        };
-        Object.entries(mapIds).forEach(([id, val]) => {
-            const el = document.getElementById(id);
-            if (el && document.activeElement !== el) el.value = val;
-        });
-        const slider = document.getElementById('csp-day-slider');
-        if (slider) {
-            slider.value = p.hour * 3600 + p.minute * 60 + p.second;
+    const clock = window.createClockScrubber({
+        getVisible: () => visible,
+        onTimeChange: nextTime => {
+            if (nextTime) {
+                if (timer) { clearInterval(timer); timer = null; }
+            } else if (visible && !timer) {
+                timer = setInterval(poll, POLL_MS);
+            }
+            if (visible) poll();
         }
-    }
+    });
 
-    function setClockPopupOpen(open) {
-        const popup = document.getElementById('clock-scrubber-popup');
-        if (!popup) return;
-        popup.classList.toggle('open', open);
-        popup.setAttribute('aria-hidden', open ? 'false' : 'true');
-        if (open) syncScrubberPopup();
-    }
-
-    function syncClockUI() {
-        const bar = document.getElementById('train-clock-bar');
-        const badge = document.getElementById('train-clock-badge');
-        const display = document.getElementById('train-clock-display');
-        const hints = document.getElementById('train-keybind-hints');
-        if (hints) {
-            hints.classList.toggle('open', visible);
-            hints.setAttribute('aria-hidden', visible ? 'false' : 'true');
-        }
-        if (!bar) return;
-        bar.style.display = visible ? 'flex' : 'none';
-        if (!visible) setClockPopupOpen(false);
-
-        const isSim = Boolean(customTime);
-        bar.classList.toggle('is-sim', isSim);
-        if (badge) {
-            badge.textContent = isSim ? 'SIM' : 'LIVE';
-            badge.classList.toggle('is-sim', isSim);
-            badge.classList.toggle('is-live', !isSim);
-        }
-        const activeIso = customTime || ukNowLocalInput();
-        if (display) display.textContent = formatClockDisplay(activeIso);
-        const popup = document.getElementById('clock-scrubber-popup');
-        if (popup && popup.classList.contains('open')) {
-            syncScrubberPopup(activeIso);
-        }
-    }
-
-    function setTime(isoStr, debouncePoll = false) {
-        const val = (isoStr || '').trim();
-        customTime = val || null;
-        if (customTime) {
-            if (timer) { clearInterval(timer); timer = null; }
-        } else if (visible && !timer) {
-            timer = setInterval(poll, POLL_MS);
-        }
-        syncClockUI();
-        if (!visible) return;
-        if (debouncePoll) {
-            if (scrubDebounceTimer) clearTimeout(scrubDebounceTimer);
-            scrubDebounceTimer = setTimeout(() => { if (visible) poll(); }, 140);
-        } else {
-            if (scrubDebounceTimer) { clearTimeout(scrubDebounceTimer); scrubDebounceTimer = null; }
-            poll();
-        }
-    }
-
-    function stepScrubberUnit(unit, delta) {
-        const p = parseIsoParts(customTime || ukNowLocalInput());
-        if (unit === 'second') p.second = (p.second + delta + 60) % 60;
-        else if (unit === 'minute') p.minute = (p.minute + delta + 60) % 60;
-        else if (unit === 'hour') p.hour = (p.hour + delta + 24) % 24;
-        else if (unit === 'month') {
-            p.month = ((p.month - 1 + delta + 12) % 12) + 1;
-            p.day = Math.min(p.day, daysInMonth(p.year, p.month));
-        } else if (unit === 'year') {
-            p.year = Math.max(2026, Math.min(2027, p.year + delta));
-            p.day = Math.min(p.day, daysInMonth(p.year, p.month));
-        } else if (unit === 'day') {
-            const dim = daysInMonth(p.year, p.month);
-            p.day = ((p.day - 1 + delta + dim) % dim) + 1;
-        }
-        setTime(partsToIso(p), true);
-    }
-
-    function shiftScrubberSeconds(deltaSec) {
-        const p = parseIsoParts(customTime || ukNowLocalInput());
-        const dt = new Date(Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second + deltaSec));
-        setTime(partsToIso({
-            year: dt.getUTCFullYear(),
-            month: dt.getUTCMonth() + 1,
-            day: dt.getUTCDate(),
-            hour: dt.getUTCHours(),
-            minute: dt.getUTCMinutes(),
-            second: dt.getUTCSeconds()
-        }), false);
-    }
-
-    function applyScrubberInputs() {
-        const getVal = (id, min, max, fallback) => {
-            const el = document.getElementById(id);
-            const raw = el ? parseInt(el.value, 10) : NaN;
-            if (Number.isNaN(raw)) return fallback;
-            return Math.max(min, Math.min(max, raw));
-        };
-        const cur = parseIsoParts(customTime || ukNowLocalInput());
-        const year = getVal('csp-year', 2026, 2027, cur.year);
-        const month = getVal('csp-month', 1, 12, cur.month);
-        const day = getVal('csp-day', 1, daysInMonth(year, month), cur.day);
-        const hour = getVal('csp-hour', 0, 23, cur.hour);
-        const minute = getVal('csp-minute', 0, 59, cur.minute);
-        const second = getVal('csp-second', 0, 59, cur.second);
-        setTime(partsToIso({ year, month, day, hour, minute, second }), false);
-    }
-
-    function startClockDisplayTick() {
-        if (clockTickTimer) return;
-        clockTickTimer = setInterval(() => {
-            if (visible && !customTime) syncClockUI();
-        }, 1000);
+    function setTime(isoStr) {
+        clock.setTime(isoStr);
     }
 
     function ensurePanes() {
@@ -274,14 +115,42 @@
         if (!window.map.getPane('trainsPane')) {
             const tp = window.map.createPane('trainsPane');
             tp.style.zIndex = PANE_TRAINS_Z;
+            tp.style.pointerEvents = 'none';
         }
-        window.map.on('zoomend', syncArrowSizes);
+        if (!canvasEl) {
+            canvasEl = document.createElement('canvas');
+            canvasEl.className = 'train-canvas-layer';
+            canvasEl.style.position = 'absolute';
+            canvasEl.style.top = '0';
+            canvasEl.style.left = '0';
+            canvasEl.style.pointerEvents = 'none';
+            window.map.getPane('trainsPane').appendChild(canvasEl);
+            canvasCtx = canvasEl.getContext('2d');
+        }
+        window.map.on('move zoomend resize viewreset', drawTrains);
+        window.map.on('mousemove', handleMapMouseMove);
+        window.map.on('mouseout', () => {
+            if (hoveredTrainId) {
+                hoveredTrainId = null;
+                if (hoverTooltip) window.map.closeTooltip(hoverTooltip);
+                window.map.getContainer().style.cursor = '';
+            }
+        });
         window.map.on('click', e => {
             const target = e && e.originalEvent && e.originalEvent.target;
-            if (target && target.closest && target.closest('.train-arrow-icon, #selected-train-card, #station-board-card, #operator-filter-strip, #train-clock-wrap')) {
+            if (target && target.closest && target.closest('#selected-train-card, #station-board-card, #operator-filter-strip, #train-clock-wrap')) {
                 return;
             }
-            setClockPopupOpen(false);
+            clock.setPopupOpen(false);
+            const hit = visible && e.containerPoint ? hitTestTrain(e.containerPoint) : null;
+            if (hit) {
+                if (window.logbookPlanner && window.logbookPlanner.isActive()) {
+                    window.logbookPlanner.handleMapTrainClick(hit);
+                    return;
+                }
+                selectTrain(hit.id);
+                return;
+            }
             clearSelection();
         });
         ['selected-train-card', 'station-board-card'].forEach(id => {
@@ -294,95 +163,7 @@
         const strip = document.getElementById('operator-filter-strip');
         if (strip) L.DomEvent.disableClickPropagation(strip);
 
-        const clockWrap = document.getElementById('train-clock-wrap');
-        if (clockWrap) {
-            L.DomEvent.disableClickPropagation(clockWrap);
-            L.DomEvent.disableScrollPropagation(clockWrap);
-            const trigger = document.getElementById('train-clock-trigger');
-            const popup = document.getElementById('clock-scrubber-popup');
-            const closeBtn = document.getElementById('csp-close');
-            const liveBtn = document.getElementById('train-time-live');
-            const cspLiveBtn = document.getElementById('csp-live-btn');
-            const daySlider = document.getElementById('csp-day-slider');
-
-            if (trigger && popup) {
-                trigger.addEventListener('click', () => {
-                    setClockPopupOpen(!popup.classList.contains('open'));
-                });
-            }
-            if (closeBtn) closeBtn.addEventListener('click', () => setClockPopupOpen(false));
-            if (liveBtn) liveBtn.addEventListener('click', () => setTime(null));
-            if (cspLiveBtn) cspLiveBtn.addEventListener('click', () => setTime(null));
-
-            if (popup) {
-                popup.querySelectorAll('.csp-drum').forEach(drum => {
-                    const unit = drum.getAttribute('data-unit');
-                    drum.addEventListener('wheel', e => {
-                        e.preventDefault();
-                        stepScrubberUnit(unit, e.deltaY < 0 ? 1 : -1);
-                    }, { passive: false });
-
-                    drum.querySelectorAll('.csp-step').forEach(btn => {
-                        btn.addEventListener('click', () => {
-                            const dir = parseInt(btn.getAttribute('data-dir') || '1', 10);
-                            stepScrubberUnit(unit, dir);
-                        });
-                    });
-
-                    const numInput = drum.querySelector('.csp-num');
-                    if (numInput) {
-                        numInput.addEventListener('focus', () => numInput.select());
-                        numInput.addEventListener('input', () => {
-                            numInput.value = numInput.value.replace(/\D/g, '');
-                        });
-                        numInput.addEventListener('keydown', e => {
-                            if (e.key === 'ArrowUp') {
-                                e.preventDefault();
-                                stepScrubberUnit(unit, 1);
-                            } else if (e.key === 'ArrowDown') {
-                                e.preventDefault();
-                                stepScrubberUnit(unit, -1);
-                            } else if (e.key === 'Enter') {
-                                e.preventDefault();
-                                applyScrubberInputs();
-                                numInput.blur();
-                            } else if (e.key === 'Escape') {
-                                setClockPopupOpen(false);
-                                numInput.blur();
-                            }
-                        });
-                        numInput.addEventListener('change', applyScrubberInputs);
-                        numInput.addEventListener('blur', applyScrubberInputs);
-                    }
-                });
-
-                popup.querySelectorAll('.csp-quick[data-delta]').forEach(btn => {
-                    btn.addEventListener('click', () => {
-                        const delta = parseInt(btn.getAttribute('data-delta') || '0', 10);
-                        shiftScrubberSeconds(delta);
-                    });
-                });
-            }
-
-            if (daySlider) {
-                daySlider.addEventListener('input', () => {
-                    const secs = parseInt(daySlider.value, 10) || 0;
-                    const p = parseIsoParts(customTime || ukNowLocalInput());
-                    p.hour = Math.floor(secs / 3600);
-                    p.minute = Math.floor((secs % 3600) / 60);
-                    p.second = 0;
-                    setTime(partsToIso(p), true);
-                });
-            }
-
-            document.addEventListener('click', e => {
-                const popupEl = document.getElementById('clock-scrubber-popup');
-                if (popupEl && popupEl.classList.contains('open') && !clockWrap.contains(e.target)) {
-                    setClockPopupOpen(false);
-                }
-            });
-        }
-        startClockDisplayTick();
+        clock.init();
         document.addEventListener('keydown', handleKeydown);
         panesReady = true;
     }
@@ -509,7 +290,7 @@
         const hhmm = isTerminus ? (stop.arr || stop.dep) : (stop.dep || stop.arr);
         if (!stop.crs || !hhmm) return;
 
-        const nowIso = customTime || ukNowLocalInput();
+        const nowIso = clock.getActiveIso();
         let dateStr = nowIso.slice(0, 10);
         const nowHHMM = nowIso.slice(11, 16);
         const firstHHMM = cur.stops[0].dep || cur.stops[0].arr || nowHHMM;
@@ -536,13 +317,14 @@
 
     function handleKeydown(e) {
         if (!visible) return;
+        if (window.logbookPlanner && window.logbookPlanner.isActive()) return;
         const tag = e.target && e.target.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) {
             return;
         }
         if (e.key === 'Escape') {
-            if (document.querySelector('#clock-scrubber-popup.open')) {
-                setClockPopupOpen(false);
+            if (clock.isPopupOpen()) {
+                clock.setPopupOpen(false);
                 return;
             }
             if (selectedTrainId || document.querySelector('#station-board-card.open')) {
@@ -577,75 +359,131 @@
         }
     }
 
-    function buildArrowSvg(bearing, color, size) {
-        return `<svg class="train-arrow-svg" width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${bearing || 0}deg)"><polygon points="12,2 21,21 12,16.5 3,21" fill="${color}" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
-    }
-
-    function makeArrowIcon(bearing, color, size, isSelected) {
-        return L.divIcon({
-            className: 'train-arrow-icon' + (isSelected ? ' is-selected' : ''),
-            html: buildArrowSvg(bearing, color, size),
-            iconSize: [size, size],
-            iconAnchor: [size / 2, size / 2]
-        });
-    }
-
-    function updateMarkerVisual(marker, t, size) {
-        const color = getOperatorColor(t.toc, t.operator);
-        const isSel = t.id === selectedTrainId;
-        const el = marker.getElement();
-
-        if (el) {
-            el.classList.toggle('is-selected', isSel);
-            el.style.width = size + 'px';
-            el.style.height = size + 'px';
-            el.style.marginLeft = -(size / 2) + 'px';
-            el.style.marginTop = -(size / 2) + 'px';
-            const svg = el.querySelector('.train-arrow-svg');
-            if (svg) {
-                svg.setAttribute('width', size);
-                svg.setAttribute('height', size);
-                svg.style.transform = `rotate(${t.bearing || 0}deg)`;
-                const poly = svg.querySelector('polygon');
-                if (poly) poly.setAttribute('fill', color);
-            } else {
-                marker.setIcon(makeArrowIcon(t.bearing, color, size, isSel));
-            }
-        } else {
-            marker.setIcon(makeArrowIcon(t.bearing, color, size, isSel));
-        }
-
-        const dimmed = selectedTrainId && !isSel;
-        marker.setOpacity(dimmed ? DIM_TRAIN_OPACITY : 1);
-        marker.setZIndexOffset(isSel ? 1000 : 0);
-    }
-
-    function syncArrowSizes() {
-        if (!window.map) return;
-        const size = arrowSizeForZoom(window.map.getZoom());
-        markers.forEach((marker, id) => {
-            const t = trainData.get(id);
-            if (t) updateMarkerVisual(marker, t, size);
-        });
-    }
-
     function tooltipText(t) {
         return `<b>${t.headcode || 'Train'}</b> · ${t.operator}<br>${t.origin} → ${t.destination}<br>${t.status}${t.nextStop ? ` · Next: ${t.nextStop}` : ''}`;
     }
 
-    function applyFilterToMarkers() {
+    function drawArrow(ctx, x, y, bearing, color, size, isSelected, alpha) {
+        const s = size / 24;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(0, 0, size * 0.62, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.2)';
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(168, 85, 247, 0.95)';
+            ctx.stroke();
+        }
+        ctx.rotate(((bearing || 0) * Math.PI) / 180);
+        ctx.scale(s, s);
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(9, 9);
+        ctx.lineTo(0, 4.5);
+        ctx.lineTo(-9, 9);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 1.7;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawTrains() {
+        if (!window.map || !canvasEl || !canvasCtx) return;
+        const mapSize = window.map.getSize();
+        const dpr = window.devicePixelRatio || 1;
+        const topLeft = window.map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(canvasEl, topLeft);
+
+        const w = Math.max(1, mapSize.x);
+        const h = Math.max(1, mapSize.y);
+        if (canvasEl.width !== Math.round(w * dpr) || canvasEl.height !== Math.round(h * dpr)) {
+            canvasEl.width = Math.round(w * dpr);
+            canvasEl.height = Math.round(h * dpr);
+            canvasEl.style.width = w + 'px';
+            canvasEl.style.height = h + 'px';
+        }
+
+        canvasCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvasCtx.clearRect(0, 0, w, h);
+        drawnPts = [];
+        if (!visible) return;
+
+        const size = arrowSizeForZoom(window.map.getZoom());
+        const pad = size + 8;
+        let selectedDraw = null;
+
+        trainData.forEach(t => {
+            if (selectedToc && t.toc !== selectedToc) return;
+            const pt = window.map.latLngToContainerPoint([t.lat, t.lng]);
+            if (pt.x < -pad || pt.x > w + pad || pt.y < -pad || pt.y > h + pad) return;
+            drawnPts.push({ id: t.id, x: pt.x, y: pt.y });
+            if (t.id === selectedTrainId) {
+                selectedDraw = { t, pt };
+                return;
+            }
+            const color = getOperatorColor(t.toc, t.operator);
+            drawArrow(canvasCtx, pt.x, pt.y, t.bearing, color, size, false, selectedTrainId ? DIM_TRAIN_OPACITY : 1);
+        });
+
+        if (selectedDraw) {
+            const { t, pt } = selectedDraw;
+            drawArrow(canvasCtx, pt.x, pt.y, t.bearing, getOperatorColor(t.toc, t.operator), size, true, 1);
+        }
+    }
+
+    function hitTestTrain(containerPt) {
+        if (!window.map || !drawnPts.length) return null;
+        const radius = Math.max(12, arrowSizeForZoom(window.map.getZoom()) * 0.65);
+        const r2 = radius * radius;
+        let bestId = null;
+        let bestD2 = r2;
+        for (let i = drawnPts.length - 1; i >= 0; i--) {
+            const p = drawnPts[i];
+            const dx = p.x - containerPt.x;
+            const dy = p.y - containerPt.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= bestD2) {
+                bestD2 = d2;
+                bestId = p.id;
+            }
+        }
+        return bestId ? trainData.get(bestId) : null;
+    }
+
+    function handleMapMouseMove(e) {
+        if (!visible || !window.map) return;
+        const hit = e.containerPoint ? hitTestTrain(e.containerPoint) : null;
+        if (hit) {
+            window.map.getContainer().style.cursor = 'pointer';
+            if (!hoverTooltip) {
+                hoverTooltip = L.tooltip({ direction: 'top', offset: [0, -10] });
+            }
+            hoverTooltip.setLatLng([hit.lat, hit.lng]).setContent(tooltipText(hit));
+            if (!window.map.hasLayer(hoverTooltip)) hoverTooltip.addTo(window.map);
+            hoveredTrainId = hit.id;
+        } else if (hoveredTrainId) {
+            hoveredTrainId = null;
+            if (hoverTooltip) window.map.closeTooltip(hoverTooltip);
+            window.map.getContainer().style.cursor = '';
+        }
+    }
+
+    function applyFilterAndDraw() {
         if (!window.map) return;
         let shown = 0;
-        markers.forEach((marker, id) => {
-            const t = trainData.get(id);
-            const match = visible && (!selectedToc || (t && t.toc === selectedToc));
-            if (match) {
-                if (!window.map.hasLayer(marker)) marker.addTo(window.map);
-                shown++;
-            } else {
-                if (window.map.hasLayer(marker)) marker.remove();
-            }
-        });
+        if (visible) {
+            trainData.forEach(t => {
+                if (!selectedToc || t.toc === selectedToc) shown++;
+            });
+        }
+        drawTrains();
         updateToggleUI(shown);
     }
 
@@ -687,7 +525,7 @@
                     if (selectedToc && sel && sel.toc !== selectedToc) clearSelection();
                 }
                 renderOperatorStrip(Array.from(trainData.values()));
-                applyFilterToMarkers();
+                applyFilterAndDraw();
             });
         });
     }
@@ -790,7 +628,7 @@
         console.log(`[train-tracker] clicked train: ${t.id} (${t.headcode || t.toc}) | stops: ${stopsCount}`);
         selectedTrainId = trainId;
         setBackgroundDimming(true);
-        syncArrowSizes();
+        drawTrains();
         renderSelectedCard(t);
         loadAndDrawHighlight(trainId);
     }
@@ -804,7 +642,7 @@
             highlightLine = null;
         }
         setBackgroundDimming(false);
-        syncArrowSizes();
+        drawTrains();
         renderSelectedCard(null);
     }
 
@@ -822,7 +660,8 @@
         inFlight = true;
         ensurePanes();
 
-        const url = customTime ? `${API_TRAINS}?at=${encodeURIComponent(customTime)}` : API_TRAINS;
+        const t = clock.getTime();
+        const url = t ? `${API_TRAINS}?at=${encodeURIComponent(t)}` : API_TRAINS;
         let data;
         try {
             const res = await fetch(url);
@@ -840,41 +679,16 @@
 
         const trains = data.trains || [];
         const activeIds = new Set();
-        const size = arrowSizeForZoom(window.map.getZoom());
 
         for (let i = 0; i < trains.length; i++) {
             const t = trains[i];
             if (!Number.isFinite(t.lat) || !Number.isFinite(t.lng)) continue;
             activeIds.add(t.id);
             trainData.set(t.id, t);
-
-            const pos = [t.lat, t.lng];
-            const color = getOperatorColor(t.toc, t.operator);
-            const existing = markers.get(t.id);
-
-            if (existing) {
-                existing.setLatLng(pos);
-                existing.setTooltipContent(tooltipText(t));
-                updateMarkerVisual(existing, t, size);
-            } else {
-                const m = L.marker(pos, {
-                    pane: 'trainsPane',
-                    icon: makeArrowIcon(t.bearing, color, size, t.id === selectedTrainId)
-                });
-                m.bindTooltip(tooltipText(t), { direction: 'top', offset: [0, -8] });
-                m.on('click', e => {
-                    if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
-                    L.DomEvent.stopPropagation(e);
-                    selectTrain(t.id);
-                });
-                markers.set(t.id, m);
-            }
         }
 
-        markers.forEach((m, id) => {
+        trainData.forEach((_, id) => {
             if (!activeIds.has(id)) {
-                m.remove();
-                markers.delete(id);
                 trainData.delete(id);
                 if (id === selectedTrainId) clearSelection();
             }
@@ -885,16 +699,17 @@
         }
 
         renderOperatorStrip(trains);
-        applyFilterToMarkers();
+        applyFilterAndDraw();
     }
 
     function start() {
-        if (visible && (timer || customTime)) return;
+        const t = clock.getTime();
+        if (visible && (timer || t)) return;
         visible = true;
         ensurePanes();
-        syncClockUI();
+        clock.sync();
         poll();
-        if (!customTime && !timer) timer = setInterval(poll, POLL_MS);
+        if (!t && !timer) timer = setInterval(poll, POLL_MS);
         updateToggleUI();
     }
 
@@ -903,11 +718,12 @@
         if (timer) { clearInterval(timer); timer = null; }
         clearSelection();
         renderStationBoard(null);
-        markers.forEach(m => m.remove());
-        markers.clear();
         trainData.clear();
+        if (hoverTooltip && window.map) window.map.closeTooltip(hoverTooltip);
+        hoveredTrainId = null;
+        drawTrains();
         renderOperatorStrip([]);
-        syncClockUI();
+        clock.sync();
         updateToggleUI(0);
     }
 
@@ -919,7 +735,17 @@
         }
     }
 
-    window.trainTracker = { start, stop, toggle, clearSelection, setTime };
+    window.trainTracker = {
+        start,
+        stop,
+        toggle,
+        clearSelection,
+        setTime,
+        getTrains: () => Array.from(trainData.values()),
+        getSelectedTrain: () => (selectedTrainId ? trainData.get(selectedTrainId) || null : null),
+        getActiveIso: () => clock.getActiveIso(),
+        getOperatorColor
+    };
 
     window.addEventListener('raildata:ready', () => setTimeout(start, 300));
     if (window.map && window.allStations && window.allStations.length) {

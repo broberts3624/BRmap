@@ -14,10 +14,12 @@ Exposes:
 Zero external dependencies (Python 3 stdlib only).
 """
 
+import gc
 import gzip
 import json
 import math
 import os
+import pickle
 import xml.etree.ElementTree as ET
 from datetime import datetime, date, timedelta
 from functools import lru_cache
@@ -221,136 +223,127 @@ def _cif_time_fmt(val: str) -> str:
     return ""
 
 
-def build_index_cif(cif_file: Path) -> tuple[list, dict]:
-    """Stream-parse Network Rail CIF JSON (NDJSON) into the same journey schema."""
+def build_index_cif(cif_files: list[Path] | Path) -> tuple[list, dict, dict]:
+    """Stream-parse one or more Network Rail CIF JSON (NDJSON) files into the journey schema."""
+    files = [cif_files] if isinstance(cif_files, Path) else list(cif_files)
     tpl_to_crs: dict[str, str] = {}
     journeys: list[dict] = []
     by_id: dict[str, dict] = {}
     skipped = 0
 
-    with gzip.open(cif_file, "rb") as f:
-        for raw_line in f:
-            raw_line = raw_line.strip()
-            if not raw_line:
-                continue
-            try:
-                obj = json.loads(raw_line)
-            except json.JSONDecodeError:
-                continue
-
-            # --- TIPLOC records (build tpl_to_crs) ---
-            tiploc = obj.get("TiplocV1")
-            if tiploc:
-                tpl = tiploc.get("tiploc_code", "").strip()
-                crs = (tiploc.get("crs_code") or "").strip().upper()
-                if tpl and crs and crs in STATIONS:
-                    tpl_to_crs[tpl] = crs
-                continue
-
-            # --- Schedule records ---
-            sv = obj.get("JsonScheduleV1")
-            if not sv:
-                continue
-
-            # Only Creates (not Deletes/Updates)
-            if sv.get("transaction_type") != "Create":
-                continue
-            # CIF_stp_indicator: P=permanent, O=overlay, N=new, C=cancellation
-            # Skip cancellations and non-passenger (applicable_timetable=Y means public)
-            if sv.get("CIF_stp_indicator") == "C":
-                continue
-            if sv.get("applicable_timetable") != "Y":
-                continue
-
-            # Date range and days_run bitmask (Mon=0 ... Sun=6)
-            runs_from_str = sv.get("schedule_start_date", "")
-            runs_to_str = sv.get("schedule_end_date", "")
-            days_run = sv.get("schedule_days_runs", "0000000")
-            if not runs_from_str or not days_run or days_run == "0000000":
-                skipped += 1
-                continue
-
-            try:
-                runs_from = date.fromisoformat(runs_from_str)
-                runs_to = date.fromisoformat(runs_to_str) if runs_to_str else runs_from
-            except ValueError:
-                skipped += 1
-                continue
-
-            seg = sv.get("schedule_segment") or {}
-            toc_code = (sv.get("atoc_code") or seg.get("atoc_code") or "").strip().upper()
-            headcode = (seg.get("signalling_id") or sv.get("CIF_train_uid") or "").strip()
-            uid = (sv.get("CIF_train_uid") or headcode).strip()
-
-            locs = seg.get("schedule_location") or []
-            stops: list[tuple] = []
-            prev_sec = -1
-
-            for loc in locs:
-                loc_type = loc.get("location_type", "")
-                tpl = (loc.get("tiploc_code") or "").strip()
-                crs = tpl_to_crs.get(tpl)
-                if not crs:
+    for cif_file in files:
+        with gzip.open(cif_file, "rb") as f:
+            for raw_line in f:
+                raw_line = raw_line.strip()
+                if not raw_line:
+                    continue
+                try:
+                    obj = json.loads(raw_line)
+                except json.JSONDecodeError:
                     continue
 
-                # CIF location types: LO=origin, LI=intermediate, LT=terminus
-                # Public times preferred, working times as fallback
-                raw_arr = loc.get("public_arrival") or loc.get("arrival") or ""
-                raw_dep = loc.get("public_departure") or loc.get("departure") or ""
-                raw_pass = loc.get("pass") or ""
-
-                arr_s = _cif_time_to_sec(raw_arr or raw_pass)
-                dep_s = _cif_time_to_sec(raw_dep or raw_pass)
-                t_ref = dep_s if dep_s is not None else arr_s
-                if t_ref is None:
+                # --- TIPLOC records (build tpl_to_crs) ---
+                tiploc = obj.get("TiplocV1")
+                if tiploc:
+                    tpl = tiploc.get("tiploc_code", "").strip()
+                    crs = (tiploc.get("crs_code") or "").strip().upper()
+                    if tpl and crs and crs in STATIONS:
+                        tpl_to_crs[tpl] = crs
                     continue
 
-                # Overnight roll-over
-                if prev_sec >= 0:
-                    if arr_s is not None and arr_s < prev_sec - 3600:
-                        arr_s += 86400
-                    if dep_s is not None and dep_s < prev_sec - 3600:
-                        dep_s += 86400
-                t_ref = dep_s if dep_s is not None else arr_s
-                prev_sec = t_ref
+                # --- Schedule records ---
+                sv = obj.get("JsonScheduleV1")
+                if not sv:
+                    continue
 
-                if arr_s is None:
-                    arr_s = dep_s
-                if dep_s is None:
-                    dep_s = arr_s
+                if sv.get("transaction_type") != "Create":
+                    continue
+                if sv.get("CIF_stp_indicator") == "C":
+                    continue
+                if sv.get("applicable_timetable") != "Y":
+                    continue
 
-                # 'pass' locations are not calling stops
-                calling = not bool(loc.get("pass"))
-                plat = (loc.get("platform") or "").strip()
-                arr_fmt = _cif_time_fmt(raw_arr) if raw_arr else ""
-                dep_fmt = _cif_time_fmt(raw_dep) if raw_dep else ""
-                stops.append((crs, arr_s, dep_s, calling, plat, arr_fmt, dep_fmt))
+                runs_from_str = sv.get("schedule_start_date", "")
+                runs_to_str = sv.get("schedule_end_date", "")
+                days_run = sv.get("schedule_days_runs", "0000000")
+                if not runs_from_str or not days_run or days_run == "0000000":
+                    skipped += 1
+                    continue
 
-            if len(stops) < 2 or sum(1 for s in stops if s[3]) < 2:
-                skipped += 1
-                continue
+                try:
+                    runs_from = date.fromisoformat(runs_from_str)
+                    runs_to = date.fromisoformat(runs_to_str) if runs_to_str else runs_from
+                except ValueError:
+                    skipped += 1
+                    continue
 
-            calling_stops = [s for s in stops if s[3]]
-            operator = _TOC_NAMES.get(toc_code, toc_code or "National Rail")
+                seg = sv.get("schedule_segment") or {}
+                toc_code = (sv.get("atoc_code") or seg.get("atoc_code") or "").strip().upper()
+                headcode = (seg.get("signalling_id") or sv.get("CIF_train_uid") or "").strip()
+                uid = (sv.get("CIF_train_uid") or headcode).strip()
 
-            # CIF journeys run on multiple dates — store template + date range
-            j = {
-                "id": uid,
-                "headcode": headcode,
-                "toc": toc_code,
-                "operator": operator,
-                "origin": STATIONS[calling_stops[0][0]][0],
-                "destination": STATIONS[calling_stops[-1][0]][0],
-                "start_sec": stops[0][2],   # dep at first stop (seconds since midnight)
-                "end_sec": stops[-1][1],     # arr at last stop
-                "stops": stops,
-                # CIF-specific: date range + days_run bitmask
-                "runs_from": runs_from,
-                "runs_to": runs_to,
-                "days_run": days_run,        # e.g. "1111100"
-            }
-            journeys.append(j)
-            by_id[uid] = j  # last write wins (STP overlays handled by filtering on date)
+                locs = seg.get("schedule_location") or []
+                stops: list[tuple] = []
+                prev_sec = -1
+
+                for loc in locs:
+                    tpl = (loc.get("tiploc_code") or "").strip()
+                    crs = tpl_to_crs.get(tpl)
+                    if not crs:
+                        continue
+
+                    raw_arr = loc.get("public_arrival") or loc.get("arrival") or ""
+                    raw_dep = loc.get("public_departure") or loc.get("departure") or ""
+                    raw_pass = loc.get("pass") or ""
+
+                    arr_s = _cif_time_to_sec(raw_arr or raw_pass)
+                    dep_s = _cif_time_to_sec(raw_dep or raw_pass)
+                    t_ref = dep_s if dep_s is not None else arr_s
+                    if t_ref is None:
+                        continue
+
+                    if prev_sec >= 0:
+                        if arr_s is not None and arr_s < prev_sec - 3600:
+                            arr_s += 86400
+                        if dep_s is not None and dep_s < prev_sec - 3600:
+                            dep_s += 86400
+                    t_ref = dep_s if dep_s is not None else arr_s
+                    prev_sec = t_ref
+
+                    if arr_s is None:
+                        arr_s = dep_s
+                    if dep_s is None:
+                        dep_s = arr_s
+
+                    calling = not bool(loc.get("pass"))
+                    plat = (loc.get("platform") or "").strip()
+                    arr_fmt = _cif_time_fmt(raw_arr) if raw_arr else ""
+                    dep_fmt = _cif_time_fmt(raw_dep) if raw_dep else ""
+                    stops.append((crs, arr_s, dep_s, calling, plat, arr_fmt, dep_fmt))
+
+                if len(stops) < 2 or sum(1 for s in stops if s[3]) < 2:
+                    skipped += 1
+                    continue
+
+                calling_stops = [s for s in stops if s[3]]
+                operator = _TOC_NAMES.get(toc_code, toc_code or "National Rail")
+
+                j = {
+                    "id": uid,
+                    "headcode": headcode,
+                    "toc": toc_code,
+                    "operator": operator,
+                    "origin": STATIONS[calling_stops[0][0]][0],
+                    "destination": STATIONS[calling_stops[-1][0]][0],
+                    "start_sec": stops[0][2],
+                    "end_sec": stops[-1][1],
+                    "stops": stops,
+                    "runs_from": runs_from,
+                    "runs_to": runs_to,
+                    "days_run": days_run,
+                }
+                journeys.append(j)
+                by_id[uid] = j
 
     return journeys, by_id, tpl_to_crs
 
@@ -479,13 +472,39 @@ def build_index() -> None:
 
     cif_files = sorted(DARWIN_DIR.glob("CIF_*.json.gz"))
     if cif_files:
-        cif_file = cif_files[-1]
-        print(f"[cif] Loading {cif_file.name} ({cif_file.stat().st_size // 1_048_576} MB)…")
-        journeys, by_id, tpl_to_crs = build_index_cif(cif_file)
-        JOURNEYS = journeys
-        JOURNEY_BY_ID = by_id
+        sig = (3, tuple((f.name, st.st_size, st.st_mtime_ns) for f in cif_files for st in (f.stat(),)))
+        total_mb = sum(f.stat().st_size for f in cif_files) // 1_048_576
+        cache_file = DARWIN_DIR / ".cif_index_cache.pkl"
+        loaded = False
+        if cache_file.exists():
+            try:
+                with open(cache_file, "rb") as cf:
+                    if pickle.load(cf) == sig:
+                        cached = pickle.load(cf)
+                        JOURNEYS = cached["journeys"]
+                        JOURNEY_BY_ID = {j["id"]: j for j in JOURNEYS}
+                        tpl_count = cached.get("tpl_count", 0)
+                        loaded = True
+                        print(f"[cif] Loaded cached index ({len(STATIONS)} stations, {tpl_count} TIPLOCs, {len(JOURNEYS)} schedules)")
+            except Exception:
+                loaded = False
+        if not loaded:
+            print(f"[cif] Loading {len(cif_files)} CIF file(s) ({total_mb} MB)…")
+            journeys, by_id, tpl_to_crs = build_index_cif(cif_files)
+            JOURNEYS = journeys
+            JOURNEY_BY_ID = by_id
+            print(f"[cif] Indexed {len(STATIONS)} stations, {len(tpl_to_crs)} TIPLOCs, {len(JOURNEYS)} schedules (multi-day CIF)")
+            try:
+                tmp_cache = DARWIN_DIR / ".cif_index_cache.pkl.tmp"
+                gc.collect()
+                with open(tmp_cache, "wb") as cf:
+                    pickle.dump(sig, cf, protocol=pickle.HIGHEST_PROTOCOL)
+                    pickle.dump({"journeys": journeys, "tpl_count": len(tpl_to_crs)}, cf, protocol=pickle.HIGHEST_PROTOCOL)
+                os.replace(tmp_cache, cache_file)
+                print(f"[cif] Saved index cache -> {cache_file.name}")
+            except OSError as exc:
+                print(f"[cif] Cache write skipped: {exc}")
         CIF_MODE = True
-        print(f"[cif] Indexed {len(STATIONS)} stations, {len(tpl_to_crs)} TIPLOCs, {len(JOURNEYS)} schedules (multi-day CIF)")
     else:
         print("[darwin] No CIF file found — falling back to Darwin XML snapshot")
         journeys, by_id = build_index_darwin()
@@ -735,11 +754,24 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path.startswith("/api/trains/"):
             rid = unquote(path[len("/api/trains/"):]).strip("/")
+            j = JOURNEY_BY_ID.get(rid)
             route = get_train_route(rid)
-            if route is None:
+            if route is None or j is None:
                 self._send_json(404, {"error": "train_not_found"})
             else:
-                self._send_json(200, {"id": rid, "route": route})
+                stops = [
+                    {
+                        "crs": s[0],
+                        "name": STATIONS[s[0]][0],
+                        "lat": STATIONS[s[0]][1],
+                        "lon": STATIONS[s[0]][2],
+                        "arr": s[5],
+                        "dep": s[6],
+                        "platform": s[4],
+                    }
+                    for s in j["stops"] if s[3] and s[0] in STATIONS
+                ]
+                self._send_json(200, {"id": rid, "route": route, "stops": stops})
             return
         if path.startswith("/api/stations/") and path.endswith("/board"):
             crs = unquote(path[len("/api/stations/"):-len("/board")]).strip("/")

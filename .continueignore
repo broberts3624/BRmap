@@ -1,7 +1,13 @@
-# Ignore large static data dumps from indexing, search, and version control
+# Ignore large static data dumps and generated caches from AI indexing/search
 data/nwr_corridors.json
 data/uk_stations.json
+data/rovers.json
+js/station-bank.js
+darwin timetable/
+scratch/
+__pycache__/
 nwr_corridors.js
 uk_stations.js
 *.geojson
 *.map
+*.pkl
